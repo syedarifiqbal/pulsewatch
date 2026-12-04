@@ -1,0 +1,19 @@
+[package]
+name = "pulsewatch"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+default-run = "pulsewatch"
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pulsewatch"
+path = "src/main.rs"
+
+[dependencies]
+laravel-rust = { version = "0.2", features = ["database-postgres", "redis"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
