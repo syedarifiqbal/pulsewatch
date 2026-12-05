@@ -220,6 +220,38 @@ async fn login_is_throttled_per_ip_across_emails(app: Application) {
 }
 
 #[laravel::test]
+async fn successful_logins_do_not_count_against_the_ip_limit(app: Application) -> laravel::Result<()> {
+    for i in 0..25 {
+        let user = create!(User::factory() { email: format!("user{i}@example.com"), password: "password" }).await?;
+
+        app.post("/login")
+            .form([("email", user.email.as_str()), ("password", "password")])
+            .await
+            .assert_authenticated_as(&user);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn registration_accepts_a_very_long_name(app: Application) {
+    let name = "x".repeat(255);
+
+    app.post("/register")
+        .form([
+            ("name", name.as_str()),
+            ("email", "long@example.com"),
+            ("password", "secret-pass-123"),
+            ("password_confirmation", "secret-pass-123"),
+        ])
+        .await
+        .assert_redirect_to("/")
+        .assert_authenticated();
+
+    app.assert_database_count("workspaces", 1).await;
+}
+
+#[laravel::test]
 async fn login_fails_for_an_unknown_email(app: Application) {
     app.post("/login")
         .form([("email", "nobody@example.com"), ("password", "password")])

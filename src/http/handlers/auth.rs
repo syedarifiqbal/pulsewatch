@@ -10,7 +10,7 @@ use crate::actions::create_workspace;
 use crate::models::User;
 
 const FAILED_ATTEMPTS_PER_MINUTE: u32 = 5;
-const IP_ATTEMPTS_PER_MINUTE: u32 = 20;
+const IP_FAILED_ATTEMPTS_PER_MINUTE: u32 = 20;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -60,24 +60,26 @@ pub async fn register(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel
 pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let ip = login.request().ip();
 
-    // Every attempt from one IP counts, so one client can't spray many emails.
-    rate_limit::attempt(&format!("login-ip:{ip}"), Limit::per_minute(IP_ATTEMPTS_PER_MINUTE)).await??;
+    // Failed logins are counted twice: per email + IP, and per IP alone so one client
+    // can't spray many emails. Successful logins never count against the IP.
+    let email_key = format!("login:{}|{ip}", login.email);
+    let ip_key = format!("login-ip:{ip}");
+    let email_limit = Limit::per_minute(FAILED_ATTEMPTS_PER_MINUTE);
+    let ip_limit = Limit::per_minute(IP_FAILED_ATTEMPTS_PER_MINUTE);
 
-    // Only failed credentials count against one email + IP.
-    let limit = Limit::per_minute(FAILED_ATTEMPTS_PER_MINUTE);
-    let key = format!("login:{}|{ip}", login.email);
-
-    rate_limit::check(&key, limit).await??;
+    rate_limit::check(&ip_key, ip_limit).await??;
+    rate_limit::check(&email_key, email_limit).await??;
 
     let Some(user) = auth.validate(&login.email, &login.password).await? else {
-        rate_limit::hit(&key, limit).await?;
+        rate_limit::hit(&email_key, email_limit).await?;
+        rate_limit::hit(&ip_key, ip_limit).await?;
 
         invalid!(email => "These credentials do not match our records.");
     };
 
     auth.login(&user).remember(login.remember).await?;
 
-    rate_limit::clear(&key).await?;
+    rate_limit::clear(&email_key).await?;
 
     Ok(Redirect::to("/"))
 }
