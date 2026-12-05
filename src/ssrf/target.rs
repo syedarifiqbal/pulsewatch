@@ -37,15 +37,15 @@ pub enum SsrfError {
 }
 
 impl fmt::Display for SsrfError {
-    /// Safe to show to a user. It never says which address the name resolved to.
+    /// Safe to show to a user. It never says which address the name resolved to, and an
+    /// unknown name reads the same as a private one, so nobody can map our internal DNS.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidUrl => "must be a valid URL",
             Self::UnsupportedScheme => "must start with http:// or https://",
             Self::CredentialsNotAllowed => "must not contain a username or password",
             Self::MissingHost => "must include a host name",
-            Self::UnresolvableHost => "host could not be found",
-            Self::ForbiddenAddress(_) => "must point to a public address",
+            Self::UnresolvableHost | Self::ForbiddenAddress(_) => "must point to a public address",
         })
     }
 }

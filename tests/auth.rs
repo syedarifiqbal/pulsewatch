@@ -294,3 +294,24 @@ async fn logged_in_users_are_redirected_away_from_guest_routes(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_email_throttle_ignores_letter_case(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { email: "bob@example.com", password: "password" }).await?;
+
+    for email in ["bob@example.com", "Bob@example.com", "BOB@example.com", "bOb@example.com", "boB@example.com"] {
+        app.post("/login")
+            .form([("email", email), ("password", "wrong")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    app.post("/login")
+        .form([("email", "BOB@EXAMPLE.COM"), ("password", "password")])
+        .await
+        .assert_too_many_requests();
+
+    assert_eq!(user.email, "bob@example.com");
+
+    Ok(())
+}

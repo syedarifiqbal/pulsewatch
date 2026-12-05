@@ -190,3 +190,12 @@ async fn localhost_is_rejected_by_the_system_resolver() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_unknown_name_reads_the_same_as_a_private_one() {
+    let unknown = check("http://nope.example.com/").await.unwrap_err();
+    let private = check("http://internal.example.com/").await.unwrap_err();
+
+    assert_ne!(unknown, private);
+    assert_eq!(unknown.to_string(), private.to_string());
+}
