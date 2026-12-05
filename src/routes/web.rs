@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, workspaces};
+use crate::http::handlers::{auth, monitors, workspaces};
 use crate::http::middleware::ensure_workspace_member;
 
 pub fn routes(route: &mut Router) {
@@ -23,7 +23,11 @@ pub fn routes(route: &mut Router) {
     route
         .prefix("/workspaces/{workspace}")
         .middleware((Authenticate, ensure_workspace_member))
+        .scope_bindings()
         .group(|route| {
             route.get("", workspaces::show);
+
+            route.get("/monitors", monitors::index);
+            route.get("/monitors/{monitor}", monitors::show);
         });
 }
