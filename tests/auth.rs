@@ -2,7 +2,7 @@ use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
-fn registration<'a>(email: &'a str) -> [(&'static str, &'a str); 4] {
+fn registration(email: &str) -> [(&'static str, &str); 4] {
     [
         ("name", "Taylor"),
         ("email", email),
@@ -36,7 +36,7 @@ async fn registration_logs_the_user_in(app: Application) {
 
 #[laravel::test]
 async fn registration_rejects_a_duplicate_email(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = create!(User::factory() { email: "taylor@example.com" }).await?;
 
     app.post("/register")
         .form(registration(&user.email))
@@ -111,10 +111,17 @@ async fn login_is_throttled_after_five_failures(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn users_can_log_out(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = create!(User::factory() { password: "password" }).await?;
+
+    let login = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+
+    login.assert_authenticated_as(&user);
 
     app.post("/logout")
-        .acting_as(&user)
+        .with_cookies_from(&login)
         .await
         .assert_redirect_to("/")
         .assert_guest();
@@ -125,4 +132,91 @@ async fn users_can_log_out(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn guests_cannot_log_out(app: Application) {
     app.post("/logout").await.assert_unauthorized();
+}
+
+#[laravel::test]
+async fn a_successful_login_clears_the_failed_attempts(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password" }).await?;
+
+    for _ in 0..4 {
+        app.post("/login")
+            .form([("email", user.email.as_str()), ("password", "wrong")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_authenticated_as(&user);
+
+    for _ in 0..4 {
+        app.post("/login")
+            .form([("email", user.email.as_str()), ("password", "wrong")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_is_throttled_per_ip_across_emails(app: Application) {
+    for i in 0..20 {
+        let email = format!("nobody{i}@example.com");
+
+        app.post("/login")
+            .form([("email", email.as_str()), ("password", "wrong")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    app.post("/login")
+        .form([("email", "another@example.com"), ("password", "wrong")])
+        .await
+        .assert_too_many_requests();
+}
+
+#[laravel::test]
+async fn login_fails_for_an_unknown_email(app: Application) {
+    app.post("/login")
+        .form([("email", "nobody@example.com"), ("password", "password")])
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+}
+
+#[laravel::test]
+async fn registration_requires_a_name_and_a_valid_email(app: Application) {
+    app.post("/register")
+        .form([
+            ("email", "not-an-email"),
+            ("password", "secret-pass-123"),
+            ("password_confirmation", "secret-pass-123"),
+        ])
+        .await
+        .assert_invalid(&["name", "email"]);
+
+    app.assert_database_empty("users").await;
+}
+
+#[laravel::test]
+async fn logged_in_users_are_redirected_away_from_guest_routes(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/login")
+        .acting_as(&user)
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_redirect();
+
+    app.post("/register")
+        .acting_as(&user)
+        .form(registration("other@example.com"))
+        .await
+        .assert_redirect();
+
+    app.assert_database_count("users", 1).await;
+
+    Ok(())
 }
