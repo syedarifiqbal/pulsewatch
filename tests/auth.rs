@@ -25,6 +25,48 @@ async fn users_can_register(app: Application) {
 }
 
 #[laravel::test]
+async fn registration_creates_a_workspace_owned_by_the_user(app: Application) -> laravel::Result<()> {
+    app.post("/register")
+        .form(registration("taylor@example.com"))
+        .await
+        .assert_redirect_to("/");
+
+    let user = User::first_where(User::email.eq("taylor@example.com"))
+        .await?
+        .expect("registered user");
+
+    app.assert_database_count("workspaces", 1).await;
+    app.assert_database_has(
+        "workspaces",
+        json!({ "owner_id": user.id, "name": "Taylor's workspace" }),
+    )
+    .await;
+    app.assert_database_has(
+        "workspace_members",
+        json!({ "user_id": user.id, "role": "owner" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_registration_creates_no_workspace(app: Application) {
+    app.post("/register")
+        .form([
+            ("name", "Taylor"),
+            ("email", "taylor@example.com"),
+            ("password", "secret-pass-123"),
+            ("password_confirmation", "different"),
+        ])
+        .await
+        .assert_invalid(&["password"]);
+
+    app.assert_database_empty("workspaces").await;
+    app.assert_database_empty("workspace_members").await;
+}
+
+#[laravel::test]
 async fn registration_logs_the_user_in(app: Application) {
     let response = app
         .post("/register")

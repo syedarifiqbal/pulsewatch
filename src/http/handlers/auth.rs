@@ -1,10 +1,12 @@
 use laravel::auth::Auth;
+use laravel::db;
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 
+use crate::actions::create_workspace;
 use crate::models::User;
 
 const FAILED_ATTEMPTS_PER_MINUTE: u32 = 5;
@@ -35,10 +37,18 @@ pub struct Login {
 }
 
 pub async fn register(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel::Result<Redirect> {
-    let user = create!(User {
-        name: &form.name,
-        email: &form.email,
-        password: &form.password,
+    // The user and their first workspace are created together or not at all.
+    let user = db::transaction(async |_tx| {
+        let user = create!(User {
+            name: &form.name,
+            email: &form.email,
+            password: &form.password,
+        })
+        .await?;
+
+        create_workspace(&user, &format!("{}'s workspace", form.name)).await?;
+
+        Ok(user)
     })
     .await?;
 
