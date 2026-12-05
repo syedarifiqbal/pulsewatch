@@ -78,3 +78,33 @@ async fn it_keeps_long_slugs_short(_app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn it_cuts_a_name_that_is_longer_than_the_column(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let name = "n".repeat(300);
+
+    let workspace = create_workspace(&owner, &name).await?;
+
+    assert_eq!(workspace.name.chars().count(), 255);
+    app.assert_database_count("workspaces", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_taken_slug_does_not_break_the_surrounding_transaction(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    create_workspace(&owner, "Acme Inc").await?;
+
+    // The second call hits the unique index, retries, and must still write its membership.
+    let second = create_workspace(&owner, "Acme Inc").await?;
+
+    app.assert_database_has(
+        "workspace_members",
+        json!({ "workspace_id": second.id, "user_id": owner.id, "role": "owner" }),
+    )
+    .await;
+
+    Ok(())
+}
