@@ -1,7 +1,8 @@
+use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::Workspace;
+use crate::models::{User, Workspace, WorkspaceMember};
 
 #[model]
 pub struct Monitor {
@@ -40,5 +41,49 @@ impl MonitorFactory {
 
     pub fn inactive(self) -> Self {
         self.state(|monitor, _| monitor.is_active(false))
+    }
+}
+
+pub struct MonitorPolicy;
+
+#[policy]
+impl MonitorPolicy {
+    /// Every member can list the workspace's monitors.
+    pub async fn view_any(user: &User, workspace: &Workspace) -> laravel::Result<Access> {
+        Self::as_member(user, workspace.id).await
+    }
+
+    pub async fn view(user: &User, monitor: &Monitor) -> laravel::Result<Access> {
+        Self::as_member(user, monitor.workspace_id).await
+    }
+
+    pub async fn create(user: &User, workspace: &Workspace) -> laravel::Result<Access> {
+        Self::as_manager(user, workspace.id).await
+    }
+
+    pub async fn update(user: &User, monitor: &Monitor) -> laravel::Result<Access> {
+        Self::as_manager(user, monitor.workspace_id).await
+    }
+
+    pub async fn delete(user: &User, monitor: &Monitor) -> laravel::Result<Access> {
+        Self::as_manager(user, monitor.workspace_id).await
+    }
+}
+
+impl MonitorPolicy {
+    /// Non-members get a 404, so outsiders can't tell the monitor or workspace exists.
+    async fn as_member(user: &User, workspace_id: i64) -> laravel::Result<Access> {
+        let role = WorkspaceMember::role_of(user.id, workspace_id).await?;
+
+        Ok(if role.is_some() { Access::allow() } else { Access::deny_as_not_found() })
+    }
+
+    /// Plain members can look but not change: they get a 403 with a reason.
+    async fn as_manager(user: &User, workspace_id: i64) -> laravel::Result<Access> {
+        Ok(match WorkspaceMember::role_of(user.id, workspace_id).await? {
+            None => Access::deny_as_not_found(),
+            Some(role) if role.can_manage() => Access::allow(),
+            Some(_) => Access::deny("Only workspace owners and admins can manage monitors."),
+        })
     }
 }

@@ -44,3 +44,22 @@ impl WorkspaceMemberFactory {
         self.state(move |member, _| member.role(role))
     }
 }
+
+impl WorkspaceMember {
+    /// The role `user_id` has in the workspace, or `None` when they aren't a member.
+    pub async fn role_of(user_id: i64, workspace_id: i64) -> laravel::Result<Option<Role>> {
+        let member = WorkspaceMember::first_where(
+            WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id),
+        )
+        .await?;
+
+        Ok(member.map(|member| member.role))
+    }
+}
+
+impl Role {
+    /// Owners and admins may change a workspace's settings and monitors.
+    pub fn can_manage(self) -> bool {
+        matches!(self, Role::Owner | Role::Admin)
+    }
+}

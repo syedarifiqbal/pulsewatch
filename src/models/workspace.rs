@@ -40,11 +40,8 @@ pub struct WorkspacePolicy;
 impl WorkspacePolicy {
     /// Only members may see a workspace. Everyone else gets a 404, so outsiders can't tell it exists.
     pub async fn view(user: &User, workspace: &Workspace) -> laravel::Result<Access> {
-        let is_member = WorkspaceMember::query()
-            .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user.id))
-            .exists()
-            .await?;
+        let role = WorkspaceMember::role_of(user.id, workspace.id).await?;
 
-        Ok(if is_member { Access::allow() } else { Access::deny_as_not_found() })
+        Ok(if role.is_some() { Access::allow() } else { Access::deny_as_not_found() })
     }
 }
