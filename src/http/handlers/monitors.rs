@@ -54,6 +54,13 @@ pub struct NewMonitor {
 }
 
 pub async fn store(workspace: Workspace, Valid(input): Valid<NewMonitor>) -> laravel::Result<Created<Monitor>> {
+    let interval = input.interval_seconds.present().copied().unwrap_or(Monitor::DEFAULT_INTERVAL_SECONDS);
+    let timeout = input.timeout_ms.present().copied().unwrap_or(Monitor::DEFAULT_TIMEOUT_MS);
+
+    if !Monitor::timeout_fits_interval(timeout, interval) {
+        invalid!(timeout_ms => "The timeout can't be longer than the interval between checks.");
+    }
+
     let monitor = db::transaction(async |_tx| {
         // Lock the workspace row, so two requests can't both pass the count and go over the limit.
         let _locked: Option<i64> = db::table("workspaces")
@@ -96,6 +103,18 @@ pub struct EditMonitor {
 }
 
 pub async fn update(mut monitor: Monitor, Valid(input): Valid<EditMonitor>) -> laravel::Result<Json<Monitor>> {
+    // Check the values the monitor will have after the update: what is sent, else what is stored.
+    let interval = input.interval_seconds.present().copied().unwrap_or(monitor.interval_seconds);
+    let timeout = input.timeout_ms.present().copied().unwrap_or(monitor.timeout_ms);
+
+    if !Monitor::timeout_fits_interval(timeout, interval) {
+        if input.timeout_ms.present().is_some() {
+            invalid!(timeout_ms => "The timeout can't be longer than the interval between checks.");
+        }
+
+        invalid!(interval_seconds => "The interval can't be shorter than the timeout.");
+    }
+
     update!(monitor { ..input }).await?;
 
     Ok(Json(monitor))

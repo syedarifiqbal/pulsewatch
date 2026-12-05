@@ -9,6 +9,7 @@ use laravel::validation::{ValidRequest, invalid};
 use crate::actions::create_workspace;
 use crate::models::User;
 
+const MAX_NAME_IN_WORKSPACE: usize = 200;
 const FAILED_ATTEMPTS_PER_MINUTE: u32 = 5;
 const IP_FAILED_ATTEMPTS_PER_MINUTE: u32 = 20;
 
@@ -46,7 +47,9 @@ pub async fn register(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel
         })
         .await?;
 
-        create_workspace(&user, &format!("{}'s workspace", form.name)).await?;
+        // Cut the name first, so a very long one can't push the suffix out of the workspace name.
+        let first_name: String = form.name.chars().take(MAX_NAME_IN_WORKSPACE).collect();
+        create_workspace(&user, &format!("{first_name}'s workspace")).await?;
 
         Ok(user)
     })

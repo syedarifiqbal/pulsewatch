@@ -30,6 +30,15 @@ pub struct Monitor {
 impl Monitor {
     /// How many monitors one workspace may have.
     pub const MAX_PER_WORKSPACE: u64 = 50;
+
+    /// The database defaults, for checks that need the value a left-out field will get.
+    pub const DEFAULT_INTERVAL_SECONDS: i32 = 60;
+    pub const DEFAULT_TIMEOUT_MS: i32 = 10_000;
+
+    /// A check must be able to finish before the next one starts.
+    pub const fn timeout_fits_interval(timeout_ms: i32, interval_seconds: i32) -> bool {
+        timeout_ms <= interval_seconds * 1000
+    }
 }
 
 #[factory(Monitor)]

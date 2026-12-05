@@ -243,3 +243,54 @@ async fn the_monitor_always_lands_in_the_workspace_of_the_url(app: Application) 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_timeout_cannot_be_longer_than_the_interval(app: Application) -> laravel::Result<()> {
+    let (workspace, owner) = workspace_with(Role::Owner).await?;
+    let target = url(&workspace);
+
+    // 10 s interval with a 30 s timeout: checks would pile up.
+    app.post(&target)
+        .acting_as(&owner)
+        .json(json!({ "name": "Site", "url": "https://93.184.216.34/", "interval_seconds": 10, "timeout_ms": 30000 }))
+        .await
+        .assert_invalid(&["timeout_ms"]);
+
+    // A longer interval makes the same timeout fine, and equal is fine.
+    app.post(&target)
+        .acting_as(&owner)
+        .json(json!({ "name": "Site", "url": "https://93.184.216.34/", "interval_seconds": 30, "timeout_ms": 30000 }))
+        .await
+        .assert_created();
+
+    // The default timeout (10 s) fits the shortest interval (10 s).
+    app.post(&target)
+        .acting_as(&owner)
+        .json(json!({ "name": "Site", "url": "https://93.184.216.34/", "interval_seconds": 10 }))
+        .await
+        .assert_created();
+
+    // A long timeout with the default interval (60 s) is fine.
+    app.post(&target)
+        .acting_as(&owner)
+        .json(json!({ "name": "Site", "url": "https://93.184.216.34/", "timeout_ms": 25000 }))
+        .await
+        .assert_created();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn whitespace_around_the_name_and_url_is_removed_before_saving(app: Application) -> laravel::Result<()> {
+    let (workspace, owner) = workspace_with(Role::Owner).await?;
+
+    app.post(&url(&workspace))
+        .acting_as(&owner)
+        .json(json!({ "name": "  Padded  ", "url": "  https://93.184.216.34/health  " }))
+        .await
+        .assert_created()
+        .assert_json_path("name", "Padded")
+        .assert_json_path("url", "https://93.184.216.34/health");
+
+    Ok(())
+}

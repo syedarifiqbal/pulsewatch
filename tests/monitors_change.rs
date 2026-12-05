@@ -179,6 +179,48 @@ async fn a_monitor_cannot_be_updated_through_another_workspace(app: Application)
     Ok(())
 }
 
+#[laravel::test]
+async fn an_update_cannot_make_the_timeout_longer_than_the_interval(app: Application) -> laravel::Result<()> {
+    let (workspace, owner) = workspace_with(Role::Owner).await?;
+    let monitor = create!(Monitor::factory() { workspace: &workspace, interval_seconds: 60, timeout_ms: 30000 }).await?;
+    let target = url(&workspace, &monitor);
+
+    // Only the interval is sent, but the stored 30 s timeout no longer fits.
+    app.patch(&target)
+        .acting_as(&owner)
+        .json(json!({ "interval_seconds": 10 }))
+        .await
+        .assert_invalid(&["interval_seconds"]);
+
+    // Both sent, and the timeout is longer than the new interval.
+    app.patch(&target)
+        .acting_as(&owner)
+        .json(json!({ "interval_seconds": 10, "timeout_ms": 30000 }))
+        .await
+        .assert_invalid(&["timeout_ms"]);
+
+    // Both sent and consistent.
+    app.patch(&target)
+        .acting_as(&owner)
+        .json(json!({ "interval_seconds": 10, "timeout_ms": 5000 }))
+        .await
+        .assert_ok()
+        .assert_json_path("interval_seconds", 10)
+        .assert_json_path("timeout_ms", 5000);
+
+    // Now the stored interval is 10 s: a 20 s timeout alone is too long.
+    app.patch(&target)
+        .acting_as(&owner)
+        .json(json!({ "timeout_ms": 20000 }))
+        .await
+        .assert_invalid(&["timeout_ms"]);
+
+    app.assert_database_has("monitors", json!({ "id": monitor.id, "interval_seconds": 10, "timeout_ms": 5000 }))
+        .await;
+
+    Ok(())
+}
+
 // ---- delete ----
 
 #[laravel::test]

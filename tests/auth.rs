@@ -249,6 +249,11 @@ async fn registration_accepts_a_very_long_name(app: Application) {
         .assert_authenticated();
 
     app.assert_database_count("workspaces", 1).await;
+    app.assert_database_has(
+        "workspaces",
+        json!({ "name": format!("{}'s workspace", "x".repeat(200)) }),
+    )
+    .await;
 }
 
 #[laravel::test]
