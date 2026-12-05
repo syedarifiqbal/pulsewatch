@@ -2,7 +2,7 @@ use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{User, WorkspaceMember};
+use crate::models::{Monitor, User, WorkspaceMember};
 
 #[model]
 pub struct Workspace {
@@ -17,6 +17,8 @@ pub struct Workspace {
     pub owner: BelongsTo<User>,
     #[has_many]
     pub members: HasMany<WorkspaceMember>,
+    #[has_many]
+    pub monitors: HasMany<Monitor>,
 }
 
 #[factory(Workspace)]

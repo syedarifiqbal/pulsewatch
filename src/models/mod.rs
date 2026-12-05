@@ -7,7 +7,7 @@ mod workspace_member;
 
 pub use heartbeat::Heartbeat;
 pub use incident::Incident;
-pub use monitor::Monitor;
+pub use monitor::{Monitor, MonitorFactory};
 pub use user::{User, UserFactory};
 pub use workspace::{Workspace, WorkspaceFactory, WorkspacePolicy};
 pub use workspace_member::{Role, WorkspaceMember, WorkspaceMemberFactory};
