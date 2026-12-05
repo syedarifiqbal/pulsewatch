@@ -9,5 +9,5 @@ pub use heartbeat::Heartbeat;
 pub use incident::Incident;
 pub use monitor::Monitor;
 pub use user::{User, UserFactory};
-pub use workspace::{Workspace, WorkspaceFactory};
+pub use workspace::{Workspace, WorkspaceFactory, WorkspacePolicy};
 pub use workspace_member::{Role, WorkspaceMember, WorkspaceMemberFactory};

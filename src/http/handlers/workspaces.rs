@@ -35,3 +35,8 @@ pub async fn store(
 
     Ok(Created(workspace))
 }
+
+/// The current workspace. The `ensure_workspace_member` middleware already checked access.
+pub async fn show(workspace: Workspace) -> Json<Workspace> {
+    Json(workspace)
+}

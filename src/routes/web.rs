@@ -2,6 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth, workspaces};
+use crate::http::middleware::ensure_workspace_member;
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || "PulseWatch");
@@ -17,4 +18,12 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces", workspaces::index);
         route.post("/workspaces", workspaces::store);
     });
+
+    // Everything about one workspace goes in this group, so the member check can't be forgotten.
+    route
+        .prefix("/workspaces/{workspace}")
+        .middleware((Authenticate, ensure_workspace_member))
+        .group(|route| {
+            route.get("", workspaces::show);
+        });
 }
