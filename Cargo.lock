@@ -2692,6 +2692,11 @@ dependencies = [
 name = "pulsewatch"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "laravel-rust",
  "serde",
  "tokio",

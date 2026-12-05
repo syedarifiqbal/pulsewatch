@@ -11,3 +11,5 @@ mod target;
 pub use ip::is_public_ip;
 pub use rule::SafeUrl;
 pub use target::{Resolver, SafeTarget, SsrfError, SystemResolver, validate_target, validate_target_with};
+
+pub(crate) use target::resolve_target;

@@ -80,6 +80,18 @@ pub async fn validate_target(raw: &str) -> Result<SafeTarget, SsrfError> {
 /// Every address the name resolves to must be public. One private answer among public
 /// ones is enough to reject, because the HTTP client might pick that one.
 pub async fn validate_target_with(raw: &str, resolver: &impl Resolver) -> Result<SafeTarget, SsrfError> {
+    let target = resolve_target(raw, resolver).await?;
+
+    if let Some(ip) = target.addrs.iter().copied().find(|ip| !is_public_ip(*ip)) {
+        return Err(SsrfError::ForbiddenAddress(ip));
+    }
+
+    Ok(target)
+}
+
+/// Parses and resolves a URL like [`validate_target_with`], but does NOT check that the
+/// addresses are public. Only the checker's `AnyAddress` test policy may call this directly.
+pub(crate) async fn resolve_target(raw: &str, resolver: &impl Resolver) -> Result<SafeTarget, SsrfError> {
     if raw.len() > MAX_URL_LENGTH {
         return Err(SsrfError::InvalidUrl);
     }
@@ -112,10 +124,6 @@ pub async fn validate_target_with(raw: &str, resolver: &impl Resolver) -> Result
 
     if addrs.is_empty() {
         return Err(SsrfError::UnresolvableHost);
-    }
-
-    if let Some(ip) = addrs.iter().copied().find(|ip| !is_public_ip(*ip)) {
-        return Err(SsrfError::ForbiddenAddress(ip));
     }
 
     Ok(SafeTarget { url, host, port, addrs })
