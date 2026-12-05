@@ -3,9 +3,12 @@ use laravel::hash::Password;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
-use laravel::validation::ValidRequest;
+use laravel::validation::{ValidRequest, invalid};
 
 use crate::models::User;
+
+const FAILED_ATTEMPTS_PER_MINUTE: u32 = 5;
+const IP_ATTEMPTS_PER_MINUTE: u32 = 20;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -45,19 +48,24 @@ pub async fn register(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel
 }
 
 pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let ip = login.request().ip();
+
+    // Every attempt from one IP counts, so one client can't spray many emails.
+    rate_limit::attempt(&format!("login-ip:{ip}"), Limit::per_minute(IP_ATTEMPTS_PER_MINUTE)).await??;
+
+    // Only failed credentials count against one email + IP.
+    let limit = Limit::per_minute(FAILED_ATTEMPTS_PER_MINUTE);
+    let key = format!("login:{}|{ip}", login.email);
 
     rate_limit::check(&key, limit).await??;
 
-    if let Err(error) = auth
-        .attempt(&login.email, &login.password)
-        .remember(login.remember)
-        .await
-    {
+    let Some(user) = auth.validate(&login.email, &login.password).await? else {
         rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+
+        invalid!(email => "These credentials do not match our records.");
+    };
+
+    auth.login(&user).remember(login.remember).await?;
 
     rate_limit::clear(&key).await?;
 
