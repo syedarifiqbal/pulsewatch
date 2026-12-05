@@ -31,8 +31,9 @@ fn is_public_v4(ip: Ipv4Addr) -> bool {
 }
 
 fn is_public_v6(ip: Ipv6Addr) -> bool {
-    // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (compatible, also ::1 and ::) are IPv4 in disguise.
-    if let Some(v4) = ip.to_ipv4() {
+    // ::ffff:a.b.c.d (mapped) is IPv4 in disguise. The deprecated "compatible" form ::a.b.c.d
+    // is not: it falls outside 2000::/3 below, so it is never public (also ::1 and ::).
+    if let Some(v4) = ip.to_ipv4_mapped() {
         return is_public_v4(v4);
     }
 

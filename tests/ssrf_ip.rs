@@ -100,6 +100,8 @@ fn ipv4_hidden_inside_ipv6_is_checked_as_ipv4() {
         "::ffff:169.254.169.254",
         "::ffff:192.168.1.1",
         "::127.0.0.1",           // IPv4-compatible
+        "::8.8.8.8",             // IPv4-compatible, even with a public IPv4 inside
+        "::808:808",
         "64:ff9b::7f00:1",       // NAT64 of 127.0.0.1
         "64:ff9b::a9fe:a9fe",    // NAT64 of 169.254.169.254
         "2002:7f00:1::1",        // 6to4 of 127.0.0.1
