@@ -27,6 +27,11 @@ pub struct Monitor {
     pub workspace: BelongsTo<Workspace>,
 }
 
+impl Monitor {
+    /// How many monitors one workspace may have.
+    pub const MAX_PER_WORKSPACE: u64 = 50;
+}
+
 #[factory(Monitor)]
 pub struct MonitorFactory;
 

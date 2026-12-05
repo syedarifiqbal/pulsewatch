@@ -1,7 +1,12 @@
+use laravel::db::{self, col};
+use laravel::http::Created;
+use laravel::model::create;
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
+use laravel::validation::{Sometimes, invalid};
 
 use crate::models::{Monitor, MonitorPolicy, User, Workspace};
+use crate::ssrf::SafeUrl;
 
 const PER_PAGE: u64 = 25;
 
@@ -27,4 +32,46 @@ pub async fn show(user: Authenticated<User>, monitor: Monitor) -> laravel::Resul
     user.authorize(MonitorPolicy::view, &monitor).await?;
 
     Ok(Json(monitor))
+}
+
+/// Fields left out use the database defaults (GET, every 60 s, 10 s timeout, expects 200, active).
+#[laravel::input(fills = Monitor)]
+#[validate(authorize(MonitorPolicy::create, route("workspace")))]
+pub struct NewMonitor {
+    #[validate(required, max_length(255))]
+    pub name: String,
+    #[validate(bail, required, max_length(2048), SafeUrl)]
+    pub url: String,
+    #[validate(one_of("GET", "HEAD"))]
+    pub method: Sometimes<String>,
+    #[validate(one_of("10", "30", "60"))]
+    pub interval_seconds: Sometimes<i32>,
+    #[validate(min_value(1000), max_value(30000))]
+    pub timeout_ms: Sometimes<i32>,
+    #[validate(min_value(100), max_value(599))]
+    pub expected_status: Sometimes<i32>,
+    pub is_active: Sometimes<bool>,
+}
+
+pub async fn store(workspace: Workspace, Valid(input): Valid<NewMonitor>) -> laravel::Result<Created<Monitor>> {
+    let monitor = db::transaction(async |_tx| {
+        // Lock the workspace row, so two requests can't both pass the count and go over the limit.
+        let _locked: Option<i64> = db::table("workspaces")
+            .filter(col("id").eq(workspace.id))
+            .lock_for_update()
+            .value("id")
+            .await?;
+
+        if workspace.monitors().count().await? >= Monitor::MAX_PER_WORKSPACE {
+            invalid!(name => format!(
+                "A workspace can have at most {} monitors.",
+                Monitor::MAX_PER_WORKSPACE
+            ));
+        }
+
+        create!(Monitor { workspace: &workspace, ..input }).await
+    })
+    .await?;
+
+    Ok(Created(monitor))
 }

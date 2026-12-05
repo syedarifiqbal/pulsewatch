@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
             route.get("", workspaces::show);
 
             route.get("/monitors", monitors::index);
+            route.post("/monitors", monitors::store);
             route.get("/monitors/{monitor}", monitors::show);
         });
 }
