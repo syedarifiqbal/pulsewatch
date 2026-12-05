@@ -30,5 +30,8 @@ pub fn routes(route: &mut Router) {
             route.get("/monitors", monitors::index);
             route.post("/monitors", monitors::store);
             route.get("/monitors/{monitor}", monitors::show);
+            route.put("/monitors/{monitor}", monitors::update);
+            route.patch("/monitors/{monitor}", monitors::update);
+            route.delete("/monitors/{monitor}", monitors::destroy);
         });
 }

@@ -1,6 +1,6 @@
 use laravel::db::{self, col};
-use laravel::http::Created;
-use laravel::model::create;
+use laravel::http::{Created, NoContent};
+use laravel::model::{create, update};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
@@ -74,4 +74,37 @@ pub async fn store(workspace: Workspace, Valid(input): Valid<NewMonitor>) -> lar
     .await?;
 
     Ok(Created(monitor))
+}
+
+/// Only the fields the request sends change. A URL that is sent is checked again.
+#[laravel::input(fills = Monitor)]
+#[validate(authorize(MonitorPolicy::update, route("monitor")))]
+pub struct EditMonitor {
+    #[validate(required, max_length(255))]
+    pub name: Sometimes<String>,
+    #[validate(bail, required, max_length(2048), SafeUrl)]
+    pub url: Sometimes<String>,
+    #[validate(one_of("GET", "HEAD"))]
+    pub method: Sometimes<String>,
+    #[validate(one_of("10", "30", "60"))]
+    pub interval_seconds: Sometimes<i32>,
+    #[validate(min_value(1000), max_value(30000))]
+    pub timeout_ms: Sometimes<i32>,
+    #[validate(min_value(100), max_value(599))]
+    pub expected_status: Sometimes<i32>,
+    pub is_active: Sometimes<bool>,
+}
+
+pub async fn update(mut monitor: Monitor, Valid(input): Valid<EditMonitor>) -> laravel::Result<Json<Monitor>> {
+    update!(monitor { ..input }).await?;
+
+    Ok(Json(monitor))
+}
+
+pub async fn destroy(user: Authenticated<User>, monitor: Monitor) -> laravel::Result<NoContent> {
+    user.authorize(MonitorPolicy::delete, &monitor).await?;
+
+    monitor.delete().await?;
+
+    Ok(NoContent)
 }
