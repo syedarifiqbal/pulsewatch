@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::auth;
+use crate::http::handlers::{auth, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || "PulseWatch");
@@ -13,5 +13,8 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
+
+        route.get("/workspaces", workspaces::index);
+        route.post("/workspaces", workspaces::store);
     });
 }
