@@ -2695,6 +2695,7 @@ dependencies = [
  "laravel-rust",
  "serde",
  "tokio",
+ "url",
 ]
 
 [[package]]

@@ -5,5 +5,7 @@
 //! metadata), `http://localhost:5432/`, or any private service, and read the answer back.
 
 mod ip;
+mod target;
 
 pub use ip::is_public_ip;
+pub use target::{Resolver, SafeTarget, SsrfError, SystemResolver, validate_target, validate_target_with};
