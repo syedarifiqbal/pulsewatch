@@ -21,6 +21,11 @@ pub struct Workspace {
     pub monitors: HasMany<Monitor>,
 }
 
+impl Workspace {
+    /// How many workspaces one user may own. Without it, the monitor limit per workspace means little.
+    pub const MAX_OWNED_PER_USER: u64 = 5;
+}
+
 #[factory(Workspace)]
 pub struct WorkspaceFactory;
 

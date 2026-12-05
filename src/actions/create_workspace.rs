@@ -1,7 +1,8 @@
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str;
+use laravel::validation::invalid;
 
 use crate::models::{Role, User, Workspace, WorkspaceMember};
 
@@ -14,11 +15,28 @@ const MAX_SLUG_ATTEMPTS: usize = 5;
 /// Creates a workspace owned by `owner`, and adds the owner as its first member.
 ///
 /// Both rows are written in one transaction, so a workspace never exists without its owner.
-/// Names longer than the column are cut to fit.
+/// Names longer than the column are cut to fit. A user may own at most
+/// [`Workspace::MAX_OWNED_PER_USER`] workspaces; one more is a validation error on `name`.
 pub async fn create_workspace(owner: &User, name: &str) -> laravel::Result<Workspace> {
     let name: String = name.chars().take(MAX_NAME_LENGTH).collect();
 
     db::transaction(async |_tx| {
+        // Lock the owner's row, so two requests can't both pass the count and go over the limit.
+        let _locked: Option<i64> = db::table("users")
+            .filter(col("id").eq(owner.id))
+            .lock_for_update()
+            .value("id")
+            .await?;
+
+        let owned = Workspace::query().filter(Workspace::owner_id.eq(owner.id)).count().await?;
+
+        if owned >= Workspace::MAX_OWNED_PER_USER {
+            invalid!(name => format!(
+                "You can own at most {} workspaces.",
+                Workspace::MAX_OWNED_PER_USER
+            ));
+        }
+
         let workspace = insert_workspace(owner, &name).await?;
 
         create!(WorkspaceMember {

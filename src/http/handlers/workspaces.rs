@@ -1,8 +1,11 @@
 use laravel::http::Created;
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 
 use crate::actions::create_workspace;
 use crate::models::{User, Workspace, WorkspaceMember};
+
+const PER_PAGE: u64 = 25;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -12,7 +15,7 @@ pub struct NewWorkspace {
 }
 
 /// The workspaces the logged-in user belongs to.
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<Workspace>>> {
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Paginator<Workspace>>> {
     let memberships = WorkspaceMember::query()
         .filter(WorkspaceMember::user_id.eq(user.id))
         .select_column(WorkspaceMember::workspace_id);
@@ -21,7 +24,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .filter(Workspace::id.is_in(memberships))
         .order_by(Workspace::name.asc())
         .order_by(Workspace::id.asc())
-        .get()
+        .paginate(PER_PAGE)
         .await?;
 
     Ok(Json(workspaces))
